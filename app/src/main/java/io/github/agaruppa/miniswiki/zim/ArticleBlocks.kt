@@ -32,12 +32,66 @@ object ArticleBlocks {
 
     private val SPACES = Regex("""[\s\u00A0]+""")
 
-    fun fromHtml(html: String?, baseUrl: String? = null): List<ArticleBlock> {
+    /**
+     * @param baseUrl база для ссылок `<a href>` (обычно null: ссылки остаются относительными
+     * и резолвятся в [ZimLibrary.resolveRelativePath] при переходе).
+     * @param imageBasePath путь статьи в ZIM: относительные `src` картинок резолвятся
+     * относительно него в путь записи архива (см. [resolveArchivePath]).
+     */
+    fun fromHtml(
+        html: String?,
+        baseUrl: String? = null,
+        imageBasePath: String? = null,
+    ): List<ArticleBlock> {
         if (html.isNullOrBlank()) return emptyList()
         val doc = runCatching { Jsoup.parse(html, baseUrl ?: "") }.getOrNull() ?: return emptyList()
         val out = ArrayList<ArticleBlock>()
         collect(doc.body(), baseUrl, out)
-        return out
+        if (imageBasePath.isNullOrBlank()) return out
+        return out.map { block ->
+            if (block is ArticleBlock.Image) {
+                val resolved = resolveArchivePath(imageBasePath, block.url)
+                if (resolved != null && resolved != block.url) block.copy(url = resolved) else block
+            } else {
+                block
+            }
+        }
+    }
+
+    /**
+     * `src` картинки → путь записи ZIM относительно корня архива.
+     * Относительный путь резолвится от каталога статьи (`pdf/book.html` + `book-page-001.jpg`
+     * → `pdf/book-page-001.jpg`), `/x.jpg` — от корня архива, `..` и `.` нормализуются.
+     * Внешние (`http(s)://`, `data:`, `mailto:`, `//`) и пустые/якорные ссылки → null.
+     */
+    fun resolveArchivePath(articlePath: String, src: String): String? {
+        val href = src.trim()
+        if (href.isEmpty() || href.startsWith("#")) return null
+        val lower = href.lowercase()
+        if (lower.startsWith("http://") || lower.startsWith("https://") ||
+            lower.startsWith("data:") || lower.startsWith("mailto:") || lower.startsWith("//")
+        ) {
+            return null
+        }
+        val clean = href.substringBefore('#').substringBefore('?').trim()
+        if (clean.isEmpty()) return null
+        val base = articlePath.removePrefix("/").substringBefore('#').substringBefore('?')
+        val dir = base.substringBeforeLast('/', "")
+        val joined = when {
+            clean.startsWith("/") -> clean.removePrefix("/")
+            dir.isEmpty() -> clean
+            else -> "$dir/$clean"
+        }
+        val parts = ArrayList<String>()
+        for (seg in joined.split('/')) {
+            when (seg) {
+                "", "." -> {}
+                ".." -> if (parts.isNotEmpty()) parts.removeAt(parts.size - 1)
+                else -> parts.add(seg)
+            }
+        }
+        if (parts.isEmpty()) return null
+        return parts.joinToString("/")
     }
 
     /** Чистый текст статьи (для FTS и для поиска) — абзацы через пустую строку. */

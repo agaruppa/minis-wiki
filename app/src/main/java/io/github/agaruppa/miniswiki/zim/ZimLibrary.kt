@@ -285,16 +285,61 @@ class ZimLibrary(
             }
 
             val cleanedHtml = cleanWikiHtml(html)
-            val blocks = ArticleBlocks.fromHtml(cleanedHtml)
+            val articlePath = item.path ?: normalizedPath
+            // относительные src картинок резолвим от пути статьи — читалка грузит их по этому пути
+            val blocks = ArticleBlocks.fromHtml(cleanedHtml, imageBasePath = articlePath)
             ZimArticle(
                 bookId = bookId,
                 bookTitle = info.title,
                 bookLanguage = info.language,
-                path = item.path ?: normalizedPath,
+                path = articlePath,
                 title = item.title?.takeIf { it.isNotBlank() } ?: entry.title ?: normalizedPath,
                 blocks = blocks,
             )
         }
+    }
+
+    /**
+     * Читает произвольную бинарную запись архива (картинку, шрифт, вложение) по пути внутри ZIM.
+     * Путь — как в архиве (`pdf/book-page-001.jpg`), ведущий `/` и `#`/`?` отбрасываются.
+     * Записи больше [MAX_ENTRY_BYTES] и любые ошибки → null (читалка покажет заглушку).
+     */
+    suspend fun readEntryBytes(bookId: String, rawPath: String): ByteArray? = withContext(Dispatchers.IO) {
+        mutex.withLock {
+            val archive = openArchives[bookId] ?: return@withContext null
+            val normalized = rawPath.removePrefix("/").substringBefore("#").substringBefore("?")
+            if (normalized.isBlank()) return@withContext null
+
+            for (candidate in entryPathCandidates(normalized)) {
+                val entry = runCatching { archive.getEntryByPath(candidate) }.getOrNull()
+                    ?: runCatching { archive.getEntryByPath("A/$candidate") }.getOrNull()
+                    ?: continue
+                val item = runCatching { entry.getItem(true) }.getOrNull() ?: continue
+                val declaredSize = runCatching { item.size }.getOrDefault(0L)
+                if (declaredSize > MAX_ENTRY_BYTES) continue
+                val blob = runCatching { item.data }.getOrNull() ?: continue
+                return@withContext try {
+                    val bytes = blob.data
+                    if (bytes == null || bytes.isEmpty() || bytes.size > MAX_ENTRY_BYTES) null else bytes
+                } catch (t: Throwable) {
+                    null
+                } finally {
+                    runCatching { blob.dispose() }
+                }
+            }
+            null
+        }
+    }
+
+    /** Варианты пути записи: как есть, percent-декодированный, с `_` вместо пробелов. */
+    private fun entryPathCandidates(path: String): List<String> {
+        val out = LinkedHashSet<String>()
+        out.add(path)
+        val decoded = runCatching { java.net.URLDecoder.decode(path, "UTF-8") }.getOrNull()
+        if (!decoded.isNullOrBlank()) out.add(decoded)
+        out.add(path.replace(' ', '_'))
+        if (!decoded.isNullOrBlank()) out.add(decoded.replace(' ', '_'))
+        return out.toList()
     }
 
     fun resolveRelativePath(currentPath: String, href: String): String? {
@@ -330,5 +375,10 @@ class ZimLibrary(
 
     suspend fun close() {
         mutex.withLock { closeAllLocked() }
+    }
+
+    companion object {
+        /** Верхний предел размера записи, которую читаем целиком в память (картинки, вложения). */
+        const val MAX_ENTRY_BYTES: Int = 20 * 1024 * 1024
     }
 }

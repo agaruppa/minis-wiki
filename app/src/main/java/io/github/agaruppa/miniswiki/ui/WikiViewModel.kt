@@ -222,6 +222,10 @@ class WikiViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    /** Байты произвольной записи ZIM (картинки статьи) для читалки. */
+    suspend fun readImageBytes(bookId: String, path: String): ByteArray? =
+        library.readEntryBytes(bookId, path)
+
     fun openRelativeLink(href: String) {
         val cur = _ui.value.reader.article ?: return
         val resolved = library.resolveRelativePath(cur.path, href) ?: return

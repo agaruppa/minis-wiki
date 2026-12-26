@@ -136,6 +136,7 @@ class MainActivity : ComponentActivity() {
                         onToggleLanguage = vm::toggleArticleLanguage,
                         onOpenLink = vm::openRelativeLink,
                         onOpenSettings = { showSettings = true },
+                        loadImageBytes = vm::readImageBytes,
                     )
 
                     else -> SearchScreen(

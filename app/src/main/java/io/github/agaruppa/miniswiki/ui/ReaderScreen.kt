@@ -55,6 +55,7 @@ fun ReaderScreen(
     onToggleLanguage: () -> Unit,
     onOpenLink: (String) -> Unit,
     onOpenSettings: () -> Unit,
+    loadImageBytes: suspend (String, String) -> ByteArray?,
 ) {
     val article = state.article
 
@@ -190,8 +191,10 @@ fun ReaderScreen(
                     }
                     ArticleBlockView(
                         block = block,
+                        bookId = article.bookId,
                         fontScale = fontScale,
                         onOpenLink = onOpenLink,
+                        loadImageBytes = loadImageBytes,
                     )
                 }
 
@@ -204,8 +207,10 @@ fun ReaderScreen(
 @Composable
 private fun ArticleBlockView(
     block: ArticleBlock,
+    bookId: String,
     fontScale: Float,
     onOpenLink: (String) -> Unit,
+    loadImageBytes: suspend (String, String) -> ByteArray?,
 ) {
     when (block) {
         is ArticleBlock.Heading -> {
@@ -258,15 +263,11 @@ private fun ArticleBlockView(
             )
         }
 
-        is ArticleBlock.Image -> {
-            if (!block.alt.isNullOrBlank()) {
-                Text(
-                    text = "[Изображение: ${block.alt}]",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        }
+        is ArticleBlock.Image -> ZimImageBlock(
+            block = block,
+            bookId = bookId,
+            loadImageBytes = loadImageBytes,
+        )
     }
 }
 
