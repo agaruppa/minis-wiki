@@ -53,6 +53,8 @@ import androidx.compose.ui.unit.dp
 import io.github.agaruppa.miniswiki.data.WikiConfig
 import io.github.agaruppa.miniswiki.update.FolderUpdateCandidate
 import io.github.agaruppa.miniswiki.zim.ZimBookInfo
+import io.github.agaruppa.miniswiki.zim.ZimLibraryStatus
+import io.github.agaruppa.miniswiki.zim.ZimLibraryStatusRules
 import io.github.agaruppa.miniswiki.zim.ZimSearchHit
 
 @Composable
@@ -84,6 +86,9 @@ fun SearchScreen(
     }
 
     val okBooks = remember(ui.books) { ui.books.filter { it.error == null } }
+    val libraryStatus = remember(ui.books, config.zimsDir) {
+        ZimLibraryStatusRules.classify(config.zimsDir, ui.books)
+    }
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
@@ -307,13 +312,18 @@ fun SearchScreen(
                         horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
                         Text(
-                            if (ui.books.isEmpty()) {
-                                "ZIM-файлы не найдены в ${config.zimsDir}"
+                            text = if (ui.loadingBooks) {
+                                "Читаю библиотеку…"
                             } else {
-                                "Локальная библиотека (${okBooks.size} из ${ui.books.size} ZIM)"
+                                ZimLibraryStatusRules.headline(libraryStatus, config.zimsDir)
                             },
                             style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            color = when (libraryStatus) {
+                                is ZimLibraryStatus.AllFailed,
+                                ZimLibraryStatus.MissingDir -> MaterialTheme.colorScheme.error
+
+                                else -> MaterialTheme.colorScheme.onSurfaceVariant
+                            },
                             modifier = Modifier.weight(1f),
                         )
                         TextButton(onClick = onOpenCatalog) {

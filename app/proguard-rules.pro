@@ -1,2 +1,3 @@
 -keep class org.kiwix.** { *; }
 -keep class ai.onnxruntime.** { *; }
+-keep class io.github.agaruppa.miniswiki.zim.ZimNativeLibs { *; }

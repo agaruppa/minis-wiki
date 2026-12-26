@@ -65,7 +65,13 @@ data class ZimArticle(
  * Потокобезопасный оффлайн-движок работы с ZIM-библиотекой поверх libkiwix/libzim.
  * Читает *.zim напрямую из указанной папки на диске, битые тома пропускает без падения.
  */
-class ZimLibrary {
+class ZimLibrary(
+    /**
+     * Загрузчик нативных библиотек libzim. Вызывается до первого `Archive(...)`;
+     * подменяется в JVM-тестах.
+     */
+    private val nativeLoader: () -> Unit = { ZimNativeLibs.ensureLoaded() },
+) {
 
     private val mutex = Mutex()
     private var loadedDir: String = ""
@@ -80,13 +86,15 @@ class ZimLibrary {
                 }
                 closeAllLocked()
                 loadedDir = dirPath
+                // Нативные библиотеки libzim должны быть загружены ДО первого Archive(...),
+                // иначе JNI-вызовы падают с UnsatisfiedLinkError. Ошибку не пробрасываем:
+                // тогда каждый том попадёт в список с понятным текстом ошибки.
+                runCatching { nativeLoader() }
                 val dir = File(dirPath)
                 if (!dir.exists() || !dir.isDirectory) {
                     return@withLock emptyList()
                 }
-                val zimFiles = dir.listFiles { f ->
-                    f.isFile && f.name.endsWith(".zim", ignoreCase = true) && !f.name.startsWith(".")
-                }?.sortedBy { it.name.lowercase() } ?: emptyList()
+                val zimFiles = ZimLibraryStatusRules.listZimFiles(dir)
 
                 for (file in zimFiles) {
                     val fallbackId = file.nameWithoutExtension
@@ -122,7 +130,8 @@ class ZimLibrary {
                             language = "",
                             articleCount = 0,
                             sizeBytes = file.length(),
-                            error = t.message ?: "Повреждённый или недокачанный ZIM",
+                            error = t.message?.takeIf { it.isNotBlank() }
+                                ?: "${t.javaClass.simpleName}: повреждённый или недокачанный ZIM",
                         )
                     }
                 }
