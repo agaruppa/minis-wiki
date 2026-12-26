@@ -53,6 +53,8 @@ class MainActivity : ComponentActivity() {
             val ui by vm.ui.collectAsStateWithLifecycle()
             val launcherPalette by vm.launcherPalette.collectAsStateWithLifecycle()
             val downloadState by vm.modelDownloadState.collectAsStateWithLifecycle()
+            val mcpRunningPort by vm.mcpRunningPort.collectAsStateWithLifecycle()
+            val mcpLastError by vm.mcpLastError.collectAsStateWithLifecycle()
             val systemDark = isSystemInDarkTheme()
             val resolvedPalette = remember(cfg.themeMode, launcherPalette, systemDark) {
                 ThemeRules.resolve(cfg.themeMode, launcherPalette, systemDark)
@@ -120,6 +122,11 @@ class MainActivity : ComponentActivity() {
                         onUpdatesDirChange = vm::setUpdatesDir,
                         onCheckUpdate = { vm.checkFolderUpdate(cfg.updatesDir, silent = false) },
                         onInstallUpdate = { cand -> installApk(cand.file) },
+                        mcpRunningPort = mcpRunningPort,
+                        mcpLastError = mcpLastError,
+                        onMcpEnabledChange = vm::setMcpEnabled,
+                        onMcpPortChange = vm::setMcpPort,
+                        onRegenerateMcpToken = vm::regenerateMcpToken,
                     )
 
                     ui.reader.article != null || ui.reader.loading -> ReaderScreen(

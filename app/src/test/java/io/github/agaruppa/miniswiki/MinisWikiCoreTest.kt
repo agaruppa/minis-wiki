@@ -1,5 +1,6 @@
 package io.github.agaruppa.miniswiki
 
+import io.github.agaruppa.miniswiki.mcp.WikiMcpHandler
 import io.github.agaruppa.miniswiki.translate.UnigramTokenizer
 import io.github.agaruppa.miniswiki.zim.ArticleBlock
 import io.github.agaruppa.miniswiki.zim.ArticleBlocks
@@ -9,6 +10,19 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class MinisWikiCoreTest {
+
+    @Test
+    fun mcpToolSchema_exposesAllCoreTools() {
+        val tools = WikiMcpHandler.toolDefinitionsJson()
+        val names = (0 until tools.length()).map { tools.getJSONObject(it).getString("name") }.toSet()
+        assertTrue("wiki_search" in names)
+        assertTrue("wiki_read_article" in names)
+        assertTrue("wiki_download_zim" in names)
+        assertTrue("wiki_download_model" in names)
+        assertTrue("wiki_diagnose" in names)
+        assertTrue("wiki_repair" in names)
+        assertTrue("wiki_update_settings" in names)
+    }
 
     @Test
     fun opdsParser_extractsZimEntryAndLink() {

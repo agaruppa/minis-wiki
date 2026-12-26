@@ -2,6 +2,7 @@ package io.github.agaruppa.miniswiki
 
 import android.app.Application
 import io.github.agaruppa.miniswiki.data.WikiSettingsStore
+import io.github.agaruppa.miniswiki.mcp.WikiMcpService
 import io.github.agaruppa.miniswiki.theme.ThemeRepository
 import io.github.agaruppa.miniswiki.translate.ModelDownloader
 import io.github.agaruppa.miniswiki.translate.OfflineTranslator
@@ -9,6 +10,8 @@ import io.github.agaruppa.miniswiki.zim.ZimLibrary
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 
 class App : Application() {
 
@@ -32,5 +35,11 @@ class App : Application() {
         zimLibrary = ZimLibrary()
         translator = OfflineTranslator(this)
         modelDownloader = ModelDownloader(this)
+        appScope.launch {
+            val cfg = settings.config.first()
+            if (cfg.mcpEnabled) {
+                runCatching { WikiMcpService.start(this@App) }
+            }
+        }
     }
 }

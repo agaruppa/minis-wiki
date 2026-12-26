@@ -5,6 +5,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import io.github.agaruppa.miniswiki.App
 import io.github.agaruppa.miniswiki.data.WikiConfig
+import io.github.agaruppa.miniswiki.mcp.WikiMcpService
 import io.github.agaruppa.miniswiki.translate.ModelPack
 import io.github.agaruppa.miniswiki.translate.TranslationModelInfo
 import io.github.agaruppa.miniswiki.update.FolderApkUpdater
@@ -73,6 +74,8 @@ class WikiViewModel(application: Application) : AndroidViewModel(application) {
 
     val launcherPalette = app.themeRepository.launcherPalette
     val modelDownloadState = app.modelDownloader.state
+    val mcpRunningPort = WikiMcpService.runningPort
+    val mcpLastError = WikiMcpService.lastError
 
     private val _ui = MutableStateFlow(WikiUiState())
     val ui: StateFlow<WikiUiState> = _ui.asStateFlow()
@@ -391,5 +394,27 @@ class WikiViewModel(application: Application) : AndroidViewModel(application) {
 
     fun clearTranslationCache() {
         viewModelScope.launch { translator.clearCache() }
+    }
+
+    fun setMcpEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            settings.ensureMcpToken()
+            settings.setMcpEnabled(enabled)
+            if (enabled) WikiMcpService.start(app) else WikiMcpService.stop(app)
+        }
+    }
+
+    fun setMcpPort(port: Int) {
+        viewModelScope.launch {
+            settings.setMcpPort(port)
+            if (config.value.mcpEnabled) WikiMcpService.start(app)
+        }
+    }
+
+    fun regenerateMcpToken() {
+        viewModelScope.launch {
+            settings.regenerateMcpToken()
+            if (config.value.mcpEnabled) WikiMcpService.start(app)
+        }
     }
 }

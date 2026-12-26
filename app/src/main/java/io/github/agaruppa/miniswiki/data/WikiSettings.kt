@@ -6,6 +6,7 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.floatPreferencesKey
+import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import io.github.agaruppa.miniswiki.theme.MinisPalette
@@ -24,6 +25,9 @@ data class WikiConfig(
     val fontScale: Float = 1.0f,
     val autoTranslateRu: Boolean = true,
     val onboardingDone: Boolean = false,
+    val mcpEnabled: Boolean = false,
+    val mcpPort: Int = 8798,
+    val mcpToken: String = "",
     val recentQueries: List<String> = emptyList(),
 )
 
@@ -38,6 +42,9 @@ class WikiSettingsStore(private val context: Context) {
         val FONT_SCALE = floatPreferencesKey("font_scale")
         val AUTO_TRANSLATE_RU = booleanPreferencesKey("auto_translate_ru")
         val ONBOARDING_DONE = booleanPreferencesKey("onboarding_done")
+        val MCP_ENABLED = booleanPreferencesKey("mcp_enabled")
+        val MCP_PORT = intPreferencesKey("mcp_port")
+        val MCP_TOKEN = stringPreferencesKey("mcp_token")
         val RECENT_QUERIES = stringPreferencesKey("recent_queries")
     }
 
@@ -70,6 +77,9 @@ class WikiSettingsStore(private val context: Context) {
         fontScale = (p[Keys.FONT_SCALE] ?: 1.0f).coerceIn(0.8f, 1.6f),
         autoTranslateRu = p[Keys.AUTO_TRANSLATE_RU] ?: true,
         onboardingDone = p[Keys.ONBOARDING_DONE] ?: false,
+        mcpEnabled = p[Keys.MCP_ENABLED] ?: false,
+        mcpPort = (p[Keys.MCP_PORT] ?: 8798).coerceIn(1024, 65535),
+        mcpToken = p[Keys.MCP_TOKEN] ?: "",
         recentQueries = p[Keys.RECENT_QUERIES]
             ?.split("\n")
             ?.map { it.trim() }
@@ -107,6 +117,36 @@ class WikiSettingsStore(private val context: Context) {
 
     suspend fun setOnboardingDone(done: Boolean) {
         context.wikiDataStore.edit { it[Keys.ONBOARDING_DONE] = done }
+    }
+
+    suspend fun setMcpEnabled(enabled: Boolean) {
+        context.wikiDataStore.edit { it[Keys.MCP_ENABLED] = enabled }
+    }
+
+    suspend fun setMcpPort(port: Int) {
+        context.wikiDataStore.edit { it[Keys.MCP_PORT] = port.coerceIn(1024, 65535) }
+    }
+
+    suspend fun ensureMcpToken(): String {
+        var result = ""
+        context.wikiDataStore.edit { prefs ->
+            val existing = prefs[Keys.MCP_TOKEN].orEmpty()
+            result = if (existing.length >= 16) existing else generateToken()
+            prefs[Keys.MCP_TOKEN] = result
+        }
+        return result
+    }
+
+    suspend fun regenerateMcpToken(): String {
+        val fresh = generateToken()
+        context.wikiDataStore.edit { it[Keys.MCP_TOKEN] = fresh }
+        return fresh
+    }
+
+    private fun generateToken(): String {
+        val bytes = ByteArray(24)
+        java.security.SecureRandom().nextBytes(bytes)
+        return bytes.joinToString("") { "%02x".format(it) }
     }
 
     suspend fun pushRecentQuery(query: String) {

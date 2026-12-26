@@ -37,6 +37,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import io.github.agaruppa.miniswiki.BuildConfig
@@ -68,10 +70,17 @@ fun SettingsScreen(
     onUpdatesDirChange: (String) -> Unit,
     onCheckUpdate: () -> Unit,
     onInstallUpdate: (FolderUpdateCandidate) -> Unit,
+    mcpRunningPort: Int? = null,
+    mcpLastError: String? = null,
+    onMcpEnabledChange: (Boolean) -> Unit = {},
+    onMcpPortChange: (Int) -> Unit = {},
+    onRegenerateMcpToken: () -> Unit = {},
 ) {
+    val clipboard = LocalClipboardManager.current
     var zimsPath by remember(config.zimsDir) { mutableStateOf(config.zimsDir) }
     var modelsPath by remember(config.modelsDir) { mutableStateOf(config.modelsDir) }
     var updatesPath by remember(config.updatesDir) { mutableStateOf(config.updatesDir) }
+    var mcpPortText by remember(config.mcpPort) { mutableStateOf(config.mcpPort.toString()) }
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
@@ -297,6 +306,82 @@ fun SettingsScreen(
                         Spacer(Modifier.height(8.dp))
                         Button(onClick = { onInstallUpdate(cand) }) {
                             Text("Установить v${cand.versionName}")
+                        }
+                    }
+                }
+            }
+
+            item {
+                SettingsCard(title = "MCP-сервер для AI-агентов") {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text("Включить локальный MCP")
+                            Text(
+                                text = if (mcpRunningPort != null) {
+                                    "Работает: http://127.0.0.1:$mcpRunningPort/mcp"
+                                } else {
+                                    "Остановлен (только 127.0.0.1 + Bearer)"
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = if (mcpRunningPort != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        Switch(
+                            checked = config.mcpEnabled,
+                            onCheckedChange = onMcpEnabledChange,
+                        )
+                    }
+                    mcpLastError?.let { err ->
+                        Spacer(Modifier.height(4.dp))
+                        Text(err, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        OutlinedTextField(
+                            value = mcpPortText,
+                            onValueChange = { mcpPortText = it.filter(Char::isDigit).take(5) },
+                            label = { Text("Порт") },
+                            singleLine = true,
+                            modifier = Modifier.weight(1f),
+                        )
+                        OutlinedButton(onClick = {
+                            mcpPortText.toIntOrNull()?.let(onMcpPortChange)
+                        }) {
+                            Text("Применить")
+                        }
+                    }
+                    if (config.mcpToken.isNotBlank()) {
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            text = "Bearer-токен: ${config.mcpToken.take(8)}…${config.mcpToken.takeLast(6)}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Button(onClick = {
+                                val snippet = """
+                                    {
+                                      "url": "http://127.0.0.1:${config.mcpPort}/mcp",
+                                      "headers": {
+                                        "Authorization": "Bearer ${config.mcpToken}"
+                                      }
+                                    }
+                                """.trimIndent()
+                                clipboard.setText(AnnotatedString(snippet))
+                            }) {
+                                Text("Копировать конфиг")
+                            }
+                            OutlinedButton(onClick = onRegenerateMcpToken) {
+                                Text("Новый токен")
+                            }
                         }
                     }
                 }
