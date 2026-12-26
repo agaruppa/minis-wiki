@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Minis Wiki</string>
+    <string name="widget_name">Поиск Minis Wiki</string>
+    <string name="widget_desc">Однострочный оффлайн-поиск по локальной библиотеке ZIM</string>
+    <string name="widget_hint">Поиск в Minis Wiki…</string>
+</resources>
