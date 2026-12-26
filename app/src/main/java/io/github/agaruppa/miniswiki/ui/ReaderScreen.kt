@@ -32,6 +32,10 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.SpanStyle
@@ -43,6 +47,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import io.github.agaruppa.miniswiki.ui.zoom.ZoomImageViewer
 import io.github.agaruppa.miniswiki.zim.ArticleBlock
 import io.github.agaruppa.miniswiki.zim.TextRun
 
@@ -58,7 +63,12 @@ fun ReaderScreen(
     loadImageBytes: suspend (String, String) -> ByteArray?,
 ) {
     val article = state.article
+    val images = remember(article) {
+        article?.blocks?.filterIsInstance<ArticleBlock.Image>() ?: emptyList()
+    }
+    var viewerIndex by remember(article) { mutableStateOf(-1) }
 
+    Box(modifier = Modifier.fillMaxSize()) {
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
@@ -195,12 +205,28 @@ fun ReaderScreen(
                         fontScale = fontScale,
                         onOpenLink = onOpenLink,
                         loadImageBytes = loadImageBytes,
+                        onOpenImage = { img ->
+                            val idx = images.indexOfFirst { it.url == img.url }
+                            if (idx >= 0) viewerIndex = idx
+                        },
                     )
                 }
 
                 item { Spacer(Modifier.height(32.dp)) }
             }
         }
+    }
+
+    val viewerImage = images.getOrNull(viewerIndex)
+    if (article != null && viewerImage != null) {
+        ZoomImageViewer(
+            bookId = article.bookId,
+            images = images,
+            startIndex = viewerIndex,
+            loadImageBytes = loadImageBytes,
+            onClose = { viewerIndex = -1 },
+        )
+    }
     }
 }
 
@@ -211,6 +237,7 @@ private fun ArticleBlockView(
     fontScale: Float,
     onOpenLink: (String) -> Unit,
     loadImageBytes: suspend (String, String) -> ByteArray?,
+    onOpenImage: (ArticleBlock.Image) -> Unit,
 ) {
     when (block) {
         is ArticleBlock.Heading -> {
@@ -267,6 +294,7 @@ private fun ArticleBlockView(
             block = block,
             bookId = bookId,
             loadImageBytes = loadImageBytes,
+            onOpen = { onOpenImage(block) },
         )
     }
 }
